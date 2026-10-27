@@ -104,12 +104,14 @@ export interface CMSUnseenCount {
 /**
  * Parses the "by Courses" unseen-content grid (GridViewunseen) into a map of
  * courseId -> counts. Course names look like "(|CSEN901|) Artificial Intelligence (572)",
- * where the trailing number is the course id. Returns null when the grid isn't on the page.
+ * where the trailing number is the course id. When everything has been viewed the site omits
+ * the grid but still renders the "Unviewed Course Content" card, so that yields an empty map.
+ * Returns null only when the section isn't on the page at all.
  */
 export function parseCmsUnseenSummary(html: string): Record<string, CMSUnseenCount> | null {
   try {
     const tableMatch = html.match(/<table[^>]*id="[^"]*GridViewunseen"[^>]*>([\s\S]*?)<\/table>/i);
-    if (!tableMatch) return null;
+    if (!tableMatch) return /Unviewed Course Content/i.test(html) ? {} : null;
 
     const result: Record<string, CMSUnseenCount> = {};
     const rows = tableMatch[1].match(/<tr[^>]*>[\s\S]*?<\/tr>/gi) || [];
