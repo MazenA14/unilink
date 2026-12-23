@@ -17,6 +17,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
+/** Stands in for summary card values that haven't loaded yet. */
+const PLACEHOLDER = '--';
+
 export default function TranscriptScreen() {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
@@ -24,8 +27,10 @@ export default function TranscriptScreen() {
 
   const {
     studyYears,
+    joinedStartYear,
     selectedYear,
     parsedTranscript,
+    cumulativeGPA,
     maintenanceMessage,
     evaluationRequiredMessage,
     loadingYears,
@@ -42,9 +47,8 @@ export default function TranscriptScreen() {
     const hours = parseFloat(s.totalHours);
     return Number.isFinite(hours) ? sum + hours : sum;
   }, 0) ?? 0;
-  const gpaColor = parsedTranscript?.cumulativeGPA
-    ? getCumulativeGPAColor(parsedTranscript.cumulativeGPA, colors)
-    : colors.textTertiary;
+  const gpa = cumulativeGPA || parsedTranscript?.cumulativeGPA;
+  const gpaColor = gpa ? getCumulativeGPAColor(gpa, colors) : colors.textTertiary;
 
   const renderBanner = (
     message: string,
@@ -96,6 +100,7 @@ export default function TranscriptScreen() {
           ) : studyYears.length > 0 ? (
             <YearSelector
               studyYears={studyYears}
+              joinedStartYear={joinedStartYear}
               selectedYear={selectedYear}
               onYearSelect={handleYearSelect}
             />
@@ -108,57 +113,53 @@ export default function TranscriptScreen() {
           )}
         </View>
 
+        {/* Summary card: always visible, with placeholders until the data loads */}
+        <View
+          style={[
+            styles.heroCard,
+            { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
+            Shadow.card(colors),
+          ]}
+        >
+          <View style={styles.heroTop}>
+            <View style={styles.heroTitle}>
+              <Text style={[styles.heroLabel, { color: colors.textSecondary }]}>Academic Year</Text>
+              <Text style={[styles.heroYear, { color: selectedYear ? colors.textPrimary : colors.textTertiary }]}>
+                {selectedYear ? formatYearToShort(selectedYear.text) : `${PLACEHOLDER}/${PLACEHOLDER}`}
+              </Text>
+              <View style={styles.updatedRow}>
+                <Ionicons name="time-outline" size={13} color={colors.textTertiary} />
+                <Text style={[styles.updatedDate, { color: colors.textTertiary }]}>
+                  Updated {parsedTranscript?.date || PLACEHOLDER}
+                </Text>
+              </View>
+            </View>
+
+            <View
+              style={[
+                styles.gpaBox,
+                { backgroundColor: withAlpha(gpaColor, 0.12), borderColor: withAlpha(gpaColor, 0.35) },
+              ]}
+            >
+              <Text style={[styles.gpaValue, { color: gpaColor }]}>
+                {gpa || PLACEHOLDER}
+              </Text>
+              <Text style={[styles.gpaLabel, { color: gpaColor }]}>Cumulative GPA</Text>
+            </View>
+          </View>
+
+          <View style={[styles.statsRow, { backgroundColor: colors.surface }]}>
+            <Stat label="Semesters" value={parsedTranscript ? String(semesterCount) : PLACEHOLDER} colors={colors} />
+            <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+            <Stat label="Courses" value={parsedTranscript ? String(courseCount) : PLACEHOLDER} colors={colors} />
+            <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+            <Stat label="Credit hrs" value={totalHours ? String(totalHours) : PLACEHOLDER} colors={colors} />
+          </View>
+        </View>
+
         {/* Selected year */}
         {selectedYear && (
           <View>
-            {/* Year summary card */}
-            <View
-              style={[
-                styles.heroCard,
-                { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
-                Shadow.card(colors),
-              ]}
-            >
-              <View style={styles.heroTop}>
-                <View style={styles.heroTitle}>
-                  <Text style={[styles.heroLabel, { color: colors.textSecondary }]}>Academic Year</Text>
-                  <Text style={[styles.heroYear, { color: colors.textPrimary }]}>
-                    {formatYearToShort(selectedYear.text)}
-                  </Text>
-                  {parsedTranscript?.date && (
-                    <View style={styles.updatedRow}>
-                      <Ionicons name="time-outline" size={13} color={colors.textTertiary} />
-                      <Text style={[styles.updatedDate, { color: colors.textTertiary }]}>
-                        Updated {parsedTranscript.date}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-
-                <View
-                  style={[
-                    styles.gpaBox,
-                    { backgroundColor: withAlpha(gpaColor, 0.12), borderColor: withAlpha(gpaColor, 0.35) },
-                  ]}
-                >
-                  <Text style={[styles.gpaValue, { color: gpaColor }]}>
-                    {parsedTranscript?.cumulativeGPA || '--'}
-                  </Text>
-                  <Text style={[styles.gpaLabel, { color: gpaColor }]}>Cumulative GPA</Text>
-                </View>
-              </View>
-
-              {parsedTranscript && !loadingTranscript && (
-                <View style={[styles.statsRow, { backgroundColor: colors.surface }]}>
-                  <Stat label="Semesters" value={String(semesterCount)} colors={colors} />
-                  <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-                  <Stat label="Courses" value={String(courseCount)} colors={colors} />
-                  <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-                  <Stat label="Credit hrs" value={totalHours ? String(totalHours) : '--'} colors={colors} />
-                </View>
-              )}
-            </View>
-
             {loadingTranscript ? (
               <LoadingIndicator message="Loading transcript data..." />
             ) : parsedTranscript ? (

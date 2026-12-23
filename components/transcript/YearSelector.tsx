@@ -1,6 +1,7 @@
 import { Colors } from '@/constants/Colors';
 import { Radius, Shadow, Spacing } from '@/constants/Theme';
 import { useColorScheme } from '@/hooks/useColorScheme';
+import { getSeasonPrefix, getStudyYearLabel } from '@/utils/academicYear';
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useRef } from 'react';
 import { FlatList, Pressable, StyleSheet, Text } from 'react-native';
@@ -9,12 +10,14 @@ import { StudyYear } from './types';
 
 interface YearSelectorProps {
   studyYears: StudyYear[];
+  /** Start year of the student's first academic year, or null if unknown. */
+  joinedStartYear: number | null;
   selectedYear: StudyYear | null;
   onYearSelect: (year: StudyYear) => void;
 }
 
-/** Horizontal row of year tiles — big short label ("23/24") over the full range. */
-export default function YearSelector({ studyYears, selectedYear, onYearSelect }: YearSelectorProps) {
+/** Horizontal row of year tiles — "Year 1" over "22/23 58-" (just "22/23" if the year number is unknown). */
+export default function YearSelector({ studyYears, joinedStartYear, selectedYear, onYearSelect }: YearSelectorProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   const listRef = useRef<FlatList<StudyYear>>(null);
@@ -33,7 +36,8 @@ export default function YearSelector({ studyYears, selectedYear, onYearSelect }:
   const renderYearItem = ({ item }: { item: StudyYear }) => {
     const active = selectedYear?.value === item.value;
     const short = formatYearToShort(item.text);
-    const showFull = short !== item.text;
+    const yearLabel = getStudyYearLabel(item.text, joinedStartYear);
+    const season = getSeasonPrefix(item.text);
     return (
       <Pressable
         onPress={() => {
@@ -48,21 +52,21 @@ export default function YearSelector({ studyYears, selectedYear, onYearSelect }:
           pressed && { opacity: 0.8, transform: [{ scale: 0.97 }] },
         ]}
         accessibilityRole="button"
-        accessibilityLabel={item.text}
+        accessibilityLabel={yearLabel ? `${yearLabel}, ${item.text}` : item.text}
         accessibilityState={{ selected: active }}
       >
         <Text
-          style={[styles.shortText, { color: active ? colors.onPrimary : colors.textPrimary }]}
+          style={[styles.mainText, { color: active ? colors.onPrimary : colors.textPrimary }]}
           numberOfLines={1}
         >
-          {short}
+          {yearLabel ?? short}
         </Text>
-        {showFull && (
+        {yearLabel && (
           <Text
-            style={[styles.fullText, { color: active ? colors.onPrimary : colors.textSecondary }, active && styles.fullTextActive]}
+            style={[styles.rangeText, { color: active ? colors.onPrimary : colors.textSecondary }, active && styles.rangeTextActive]}
             numberOfLines={1}
           >
-            {item.text}
+            {season ? `${short} ${season}` : short}
           </Text>
         )}
       </Pressable>
@@ -75,7 +79,7 @@ export default function YearSelector({ studyYears, selectedYear, onYearSelect }:
       data={studyYears}
       renderItem={renderYearItem}
       keyExtractor={(year) => year.value}
-      extraData={selectedYear?.value}
+      extraData={`${selectedYear?.value}|${joinedStartYear}`}
       horizontal
       showsHorizontalScrollIndicator={false}
       style={styles.list}
@@ -104,17 +108,17 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg,
     borderWidth: 1,
   },
-  shortText: {
+  mainText: {
     fontSize: 22,
     fontWeight: '800',
     letterSpacing: -0.4,
   },
-  fullText: {
+  rangeText: {
     fontSize: 11,
     fontWeight: '600',
     marginTop: 2,
   },
-  fullTextActive: {
+  rangeTextActive: {
     opacity: 0.85,
   },
 });

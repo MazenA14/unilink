@@ -1,9 +1,10 @@
 import { DarkTheme, DefaultTheme, ThemeProvider as NavigationThemeProvider } from '@react-navigation/native';
+import { requireOptionalNativeModule } from 'expo';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { AppState, View } from 'react-native';
+import { AppState, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { GlobalBackHandler } from '@/components/navigation/GlobalBackHandler';
@@ -25,6 +26,13 @@ function GlobalQuickAccess() {
   const { quickAccessOpen, closeQuickAccess } = useNavigationUI();
   return <QuickMediaModal visible={quickAccessOpen} onClose={closeQuickAccess} />;
 }
+
+// Older installed builds don't include this native module, and importing the
+// package there crashes on launch. Load it only when the build has it.
+const NavigationBar: typeof import('expo-navigation-bar') | null =
+  Platform.OS === 'android' && requireOptionalNativeModule('ExpoNavigationBar')
+    ? require('expo-navigation-bar')
+    : null;
 
 function AppContent() {
   const colorScheme = useColorScheme();
@@ -53,6 +61,11 @@ function AppContent() {
     return () => sub.remove();
   }, []);
   
+  // Match the system nav bar handle/buttons to the in-app theme, not the device theme
+  useEffect(() => {
+    NavigationBar?.setStyle(colorScheme === 'dark' ? 'dark' : 'light');
+  }, [colorScheme]);
+
   // Attendance background fetching removed
   
   return (

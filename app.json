@@ -27,6 +27,9 @@
         "android.permission.SCHEDULE_EXACT_ALARM"
       ]
     },
+    "androidNavigationBar": {
+      "enforceContrast": false
+    },
     "web": {
       "bundler": "metro",
       "output": "static",

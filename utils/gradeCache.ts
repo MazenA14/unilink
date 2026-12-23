@@ -54,6 +54,7 @@ const CACHE_KEYS = {
   // Transcript cache keys
   STUDY_YEARS: 'guc_cache_study_years',
   TRANSCRIPT_DATA: 'guc_cache_transcript_data',
+  CUMULATIVE_GPA: 'guc_cache_cumulative_gpa',
   // Schedule cache keys
   SCHEDULE_DATA: 'guc_cache_schedule_data',
   // Instructor and course cache keys
@@ -773,6 +774,25 @@ export class GradeCache {
   }
 
   /**
+   * Last cumulative GPA seen on a transcript. Never expires: it stays on screen
+   * until a newer transcript replaces it (cleared on logout with the rest).
+   */
+  static async getCachedCumulativeGPA(): Promise<string | null> {
+    try {
+      return await AsyncStorage.getItem(CACHE_KEYS.CUMULATIVE_GPA);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  static async setCachedCumulativeGPA(gpa: string): Promise<void> {
+    try {
+      await AsyncStorage.setItem(CACHE_KEYS.CUMULATIVE_GPA, gpa);
+    } catch (error) {
+    }
+  }
+
+  /**
    * Clear transcript cache for a specific study year
    */
   static async clearTranscriptCache(studyYearId: string): Promise<void> {
@@ -793,6 +813,7 @@ export class GradeCache {
     try {
       await AsyncStorage.removeItem(CACHE_KEYS.STUDY_YEARS);
       await AsyncStorage.removeItem(CACHE_KEYS.TRANSCRIPT_DATA);
+      await AsyncStorage.removeItem(CACHE_KEYS.CUMULATIVE_GPA);
     } catch (error) {
     }
   }

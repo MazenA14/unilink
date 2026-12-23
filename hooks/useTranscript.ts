@@ -1,20 +1,40 @@
 import { useCustomAlert } from '@/components/CustomAlert';
 import { StudyYear, TranscriptData } from '@/components/transcript/types';
+import { getCurrentStartYear, getJoinedStartYear, parseStartYear } from '@/utils/academicYear';
+import { AuthManager } from '@/utils/auth';
 import { GradeCache } from '@/utils/gradeCache';
 import { GUCAPIProxy as GUCAPI } from '@/utils/gucApiProxy';
 import { isEvaluationRequiredError } from '@/utils/evaluationRequired';
 import { isMaintenanceError } from '@/utils/maintenance';
 import { parseTranscriptHTML } from '@/utils/parsers/transcriptParser';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from 'react-native';
+
+/** GUC lists years that haven't started yet; drop them. */
+function withoutFutureYears(years: StudyYear[]): StudyYear[] {
+  const current = getCurrentStartYear();
+  return years.filter((year) => (parseStartYear(year.text) ?? current) <= current);
+}
+
+/** Start year of the student's first academic year, from what login/settings stored. */
+async function getStoredJoinedStartYear(): Promise<number | null> {
+  return (
+    getJoinedStartYear(await AuthManager.getJoinedSeason()) ??
+    getJoinedStartYear(await AuthManager.getUserId())
+  );
+}
 
 export function useTranscript() {
   const { showAlert } = useCustomAlert();
 
   // State management
   const [studyYears, setStudyYears] = useState<StudyYear[]>([]);
+  // Start year of the student's first academic year; numbers the years ("Year 1").
+  const [joinedStartYear, setJoinedStartYear] = useState<number | null>(null);
   const [selectedYear, setSelectedYear] = useState<StudyYear | null>(null);
   const [parsedTranscript, setParsedTranscript] = useState<TranscriptData | null>(null);
+  // Last known cumulative GPA (cached), shown whether or not a year is selected.
+  const [cumulativeGPA, setCumulativeGPA] = useState<string | null>(null);
   // Non-null when GUC redirected us to the maintenance page; drives the banner.
   const [maintenanceMessage, setMaintenanceMessage] = useState<string | null>(null);
   // Non-null when a pending evaluation is blocking the transcript; drives its banner.
@@ -32,12 +52,14 @@ export function useTranscript() {
 
   const loadStudyYears = useCallback(async () => {
     setLoadingYears(true);
+    const storedStartYear = await getStoredJoinedStartYear();
+    setJoinedStartYear(storedStartYear);
     try {
       // Always fetch fresh and show a spinner until it returns. Cache is used
       // only as a fallback when GUC is under maintenance.
       const fetchedYears = await GUCAPI.getAvailableStudyYears();
       await GradeCache.setCachedStudyYears(fetchedYears);
-      setStudyYears(fetchedYears);
+      setStudyYears(withoutFutureYears(fetchedYears));
       setMaintenanceMessage(null);
       setEvaluationRequiredMessage(null);
     } catch (error: any) {
@@ -52,7 +74,7 @@ export function useTranscript() {
         setMaintenanceMessage(error.userMessage);
         setEvaluationRequiredMessage(null);
         const cachedYears = await GradeCache.getCachedStudyYears();
-        setStudyYears(cachedYears && cachedYears.length > 0 ? cachedYears : []);
+        setStudyYears(withoutFutureYears(cachedYears ?? []));
       } else {
         showAlertRef.current({
           title: 'Error',
@@ -63,12 +85,41 @@ export function useTranscript() {
     } finally {
       setLoadingYears(false);
     }
+
+    // Nothing stored yet (e.g. the lookup at login failed): ask GUC once.
+    if (storedStartYear === null) {
+      try {
+        const userId = await GUCAPI.getUserId();
+        if (userId) {
+          await AuthManager.storeUserId(userId);
+          setJoinedStartYear(getJoinedStartYear(userId));
+        }
+      } catch {
+        // The tiles fall back to showing just "23/24".
+      }
+    }
+  }, []);
+
+  // Show the saved GPA right away, unless a fresh one already arrived
+  useEffect(() => {
+    GradeCache.getCachedCumulativeGPA().then((cached) => {
+      if (cached) setCumulativeGPA((current) => current ?? cached);
+    });
   }, []);
 
   // Load study years on component mount
   useEffect(() => {
     loadStudyYears();
   }, [loadStudyYears]);
+
+  // Hide years before the student joined (all are kept if that year is unknown)
+  const visibleYears = useMemo(
+    () =>
+      joinedStartYear === null
+        ? studyYears
+        : studyYears.filter((year) => (parseStartYear(year.text) ?? joinedStartYear) >= joinedStartYear),
+    [studyYears, joinedStartYear],
+  );
 
   const handleYearSelect = async (year: StudyYear) => {
     setSelectedYear(year);
@@ -85,6 +136,10 @@ export function useTranscript() {
       if (parsed) {
         await GradeCache.setCachedTranscriptData(year.value, parsed);
         setParsedTranscript(parsed);
+        if (parsed.cumulativeGPA) {
+          setCumulativeGPA(parsed.cumulativeGPA);
+          await GradeCache.setCachedCumulativeGPA(parsed.cumulativeGPA);
+        }
         setMaintenanceMessage(null);
       } else {
         // Reached the page but couldn't parse it.
@@ -130,9 +185,11 @@ export function useTranscript() {
 
   return {
     // State
-    studyYears,
+    studyYears: visibleYears,
+    joinedStartYear,
     selectedYear,
     parsedTranscript,
+    cumulativeGPA,
     maintenanceMessage,
     evaluationRequiredMessage,
     loadingYears,

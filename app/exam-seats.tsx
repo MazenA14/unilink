@@ -280,7 +280,7 @@ function NextExamCard({ entry, colors }: { entry: ExamEntry; colors: ThemeColors
         )}
       </View>
 
-      <Text style={[styles.nextCourse, { color: fg }]} numberOfLines={2}>
+      <Text style={[styles.nextCourse, { color: fg }]}>
         {exam.courseName}
       </Text>
 
@@ -342,7 +342,7 @@ function ExamCard({ entry, colors, done }: { entry: ExamEntry; colors: ThemeColo
         </View>
 
         <View style={styles.cardInfo}>
-          <Text style={[styles.cardCourse, { color: colors.textPrimary }]} numberOfLines={2}>
+          <Text style={[styles.cardCourse, { color: colors.textPrimary }]}>
             {exam.courseName}
           </Text>
           <View style={styles.cardMetaRow}>
